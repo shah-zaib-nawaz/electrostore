@@ -104,7 +104,6 @@ export function AdminSidebar() {
       <div className="p-2 border-t border-border space-y-1">
         <Link
           href="/"
-          target="_blank"
           className={cn(
             'flex items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground',
             collapsed && 'justify-center px-2'

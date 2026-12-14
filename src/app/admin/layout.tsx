@@ -1,7 +1,9 @@
 import React from 'react';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSession } from '@/server/auth-guard';
 import { AdminSidebar } from '@/components/admin/admin-sidebar';
+import { ArrowLeft, Store } from 'lucide-react';
 
 export default async function AdminLayout({
   children,
@@ -26,6 +28,13 @@ export default async function AdminLayout({
             <span>Admin Console</span>
           </div>
           <div className="flex items-center gap-3">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
+            >
+              <Store className="h-3.5 w-3.5 text-primary" />
+              <span>Back to Store</span>
+            </Link>
             <div className="flex items-center gap-2 text-xs">
               <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
               <span className="font-medium text-foreground">{session?.user?.name || 'Administrator'}</span>

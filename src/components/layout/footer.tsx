@@ -92,7 +92,7 @@ export function Footer() {
         </div>
 
         <div className="mt-8 border-t border-border pt-6 text-center text-xs text-muted-foreground">
-          © 2026 ElectroStore AI Inc. All rights reserved. Built with Next.js 16.4 & React 19.
+          © 2026 ElectroStore AI Inc. All rights reserved. Built with Next.js 16.5 &amp; React 19.
         </div>
       </div>
     </footer>
