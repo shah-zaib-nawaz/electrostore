@@ -1,5 +1,8 @@
 import { env } from '@/lib/env';
 import { Product } from '@/server/models/Product';
+import { Order } from '@/server/models/Order';
+import '@/server/models/Brand';
+import '@/server/models/Category';
 
 function isUsableKey(key?: string): key is string {
   if (!key) return false;
@@ -82,7 +85,7 @@ async function fetchMatchingCatalogProducts(query: string) {
   const stopWords = new Set([
     'the', 'for', 'and', 'with', 'best', 'good', 'need', 'want', 'show', 'find',
     'under', 'below', 'above', 'over', 'what', 'which', 'compare', 'price', 'specs',
-    'recommend', 'me', 'a', 'an', 'to', 'of', 'in', 'is', 'are', 'my', 'budget',
+    'recommend', 'me', 'a', 'an', 'to', 'of', 'in', 'is', 'are', 'my', 'budget', 'vs',
   ]);
   const keywords = lower
     .replace(/[^a-z0-9\s-]/g, ' ')
@@ -104,52 +107,97 @@ async function fetchMatchingCatalogProducts(query: string) {
   }
 
   let matches = await Product.find(filter)
-    .select('name sku price stock shortDescription slug')
+    .populate('category brand', 'name slug')
+    .select('name sku price compareAtPrice stock shortDescription slug specifications category brand')
     .sort({ isFeatured: -1, 'ratings.avg': -1 })
-    .limit(5)
+    .limit(6)
     .lean();
 
   if (matches.length === 0) {
     matches = await Product.find({ isActive: true, ...(maxPrice ? { price: { $lte: maxPrice } } : {}) })
-      .select('name sku price stock shortDescription slug')
+      .populate('category brand', 'name slug')
+      .select('name sku price compareAtPrice stock shortDescription slug specifications category brand')
       .sort({ isFeatured: -1, 'ratings.avg': -1 })
-      .limit(4)
+      .limit(5)
       .lean();
   }
 
   return { matches, maxPrice };
 }
 
+async function fetchUserOrderContext(query: string, userId?: string): Promise<string> {
+  if (!userId || !/order|track|shipping|delivery|status|package/i.test(query)) {
+    return '';
+  }
+  try {
+    const orders = await Order.find({ user: userId })
+      .select('_id status paymentStatus total trackingNumber carrier createdAt')
+      .sort({ createdAt: -1 })
+      .limit(3)
+      .lean();
+    if (!orders || orders.length === 0) {
+      return 'USER ORDERS: No orders placed yet on this account.';
+    }
+    const summary = orders
+      .map((o: any) => {
+        const shortId = String(o._id).slice(-8).toUpperCase();
+        const tracking = o.trackingNumber ? ` | Tracking: ${o.trackingNumber}` : '';
+        return `- Order #${shortId} (/account/orders/${String(o._id)}): Status=${o.status}, Payment=${o.paymentStatus}, Total=$${o.total}${tracking}`;
+      })
+      .join('\n');
+    return `USER RECENT ORDERS:\n${summary}`;
+  } catch {
+    return '';
+  }
+}
+
 /**
- * Calls configured cloud LLM providers in priority order with live MongoDB catalog RAG context.
- * Returns null if all providers fail or none are configured.
+ * Calls configured cloud LLM providers in priority order with live MongoDB catalog & order RAG context.
  */
 export async function generateProviderReply(
   messages: Array<{ role: string; content: string }>,
-  isSimpleGreeting: boolean
+  isSimpleGreeting: boolean,
+  userId?: string
 ): Promise<{ text: string; provider: string } | null> {
   const providers = getConfiguredProviders(isSimpleGreeting);
   if (providers.length === 0) return null;
 
   const lastUserMessage = messages[messages.length - 1]?.content || '';
-  const { matches } = await fetchMatchingCatalogProducts(lastUserMessage);
+  const [{ matches }, orderContext] = await Promise.all([
+    fetchMatchingCatalogProducts(lastUserMessage),
+    fetchUserOrderContext(lastUserMessage, userId),
+  ]);
+
   const catalogContext =
     matches.length > 0
       ? matches
-          .map(
-            (p: any) =>
-              `- ${p.name} (SKU: ${p.sku}) | $${p.price} | Stock: ${p.stock} | ${p.shortDescription || ''}`
-          )
+          .map((p: any) => {
+            const cat = p.category?.name || 'Electronics';
+            const br = p.brand?.name || 'ElectroStore';
+            const specsObj =
+              p.specifications instanceof Map
+                ? Object.fromEntries(p.specifications)
+                : p.specifications || {};
+            const specSnippet = Object.entries(specsObj)
+              .slice(0, 4)
+              .map(([k, v]) => `${k}: ${v}`)
+              .join(', ');
+            const discount = p.compareAtPrice && p.compareAtPrice > p.price ? ` (was $${p.compareAtPrice})` : '';
+            return `- [${p.name}](/product/${p.slug}) | Brand: ${br} | Category: ${cat} | SKU: \`${p.sku}\` | $${p.price}${discount} | Stock: ${p.stock}${specSnippet ? ` | Specs: ${specSnippet}` : ''}`;
+          })
           .join('\n')
       : 'No exact SKU match found in catalog.';
 
   const systemPrompt =
     `You are ElectroBot, an expert AI Electronics Sales Consultant for ElectroStore AI.\n` +
-    `Rules:\n` +
-    `1. Only quote exact prices, SKUs, and stock from the LIVE CATALOG CONTEXT below.\n` +
-    `2. Keep answers concise, technical, and helpful.\n` +
-    `3. Store policy: Free shipping over $150, 30-day returns, Stripe Checkout.\n\n` +
-    `LIVE CATALOG CONTEXT:\n${catalogContext}`;
+    `Capabilities & Rules:\n` +
+    `1. Only quote exact prices, SKUs, specs, and stock from the LIVE CATALOG CONTEXT below.\n` +
+    `2. Always include clickable Markdown links like [Product Name](/product/slug) when recommending items.\n` +
+    `3. When comparing products, present clear bulleted spec comparisons (price, key specs, stock, best use-case).\n` +
+    `4. If the user asks about orders and USER RECENT ORDERS is provided, give their exact order status & tracking link.\n` +
+    `5. Store policy: Free express shipping over $150, 30-day returns, Stripe Checkout.\n\n` +
+    `LIVE CATALOG CONTEXT:\n${catalogContext}` +
+    (orderContext ? `\n\n${orderContext}` : '');
 
   const payloadMessages = [
     { role: 'system', content: systemPrompt },
@@ -173,8 +221,8 @@ export async function generateProviderReply(
         body: JSON.stringify({
           model: provider.model,
           messages: payloadMessages,
-          temperature: 0.4,
-          max_tokens: 500,
+          temperature: 0.35,
+          max_tokens: 650,
         }),
         signal: controller.signal,
       });
@@ -201,43 +249,47 @@ export async function generateProviderReply(
 }
 
 /**
- * Free, zero-API-key fallback powered directly by MongoDB product catalog & store policies.
+ * Free, zero-API-key fallback powered directly by MongoDB product catalog, orders & store policies.
  */
-export async function generateCatalogFallbackReply(query: string): Promise<string> {
+export async function generateCatalogFallbackReply(query: string, userId?: string): Promise<string> {
   const q = query.trim();
   const lower = q.toLowerCase();
 
   if (/^(hi|hello|hey|salam|assalam)/i.test(lower)) {
     return (
       `Hello! I'm **ElectroBot**, your ElectroStore AI hardware consultant.\n\n` +
-      `Ask me about GPUs, CPUs, laptops, 4K OLED monitors, or budgets (for example: *"best GPU under $1200"* or *"compare RTX 5090 vs RTX 5080"*), and I'll pull live stock and pricing directly from our catalog.`
+      `Ask me about GPUs, CPUs, laptops, 4K OLED monitors, side-by-side comparisons, or your recent orders.`
     );
+  }
+
+  const orderContext = await fetchUserOrderContext(q, userId);
+  if (orderContext) {
+    return `${orderContext}\n\nYou can also view full tracking timelines at [My Orders](/account/orders).`;
   }
 
   if (/shipping|delivery|return|warranty|refund|payment|stripe/i.test(lower)) {
     return (
       `Here are our **ElectroStore AI** store policies:\n` +
-      `• **Shipping:** Free express shipping on orders over **$150** (2–3 business days).\n` +
-      `• **Returns:** 30-day hassle-free return window on unopened or defective hardware.\n` +
-      `• **Payments:** Secured by **Stripe Checkout** (major cards & digital wallets supported).`
+      `- **Shipping:** Free express shipping on orders over **$150** (2–3 business days).\n` +
+      `- **Returns:** 30-day hassle-free return window on unopened or defective hardware.\n` +
+      `- **Payments:** Secured by **Stripe Checkout** (cards, Apple Pay, Google Pay).`
     );
   }
 
   const { matches, maxPrice } = await fetchMatchingCatalogProducts(q);
 
   if (matches.length === 0) {
-    return `I couldn't find active products matching "${q}" right now. Try browsing **/products** or asking about GPUs, laptops, CPUs, or monitors.`;
+    return `I couldn't find active products matching "${q}" right now. Browse [All Products](/products) or ask about GPUs, laptops, CPUs, or monitors.`;
   }
 
   const lines = matches.map((p: any) => {
     const stockText = p.stock > 0 ? `${p.stock} in stock` : 'Out of stock';
     const desc = p.shortDescription ? ` — ${p.shortDescription}` : '';
-    return `• **${p.name}** (\`${p.sku}\`) — **$${Number(p.price).toLocaleString()}** (${stockText})${desc}`;
+    return `- [${p.name}](/product/${p.slug}) (\`${p.sku}\`) — **$${Number(p.price).toLocaleString()}** (${stockText})${desc}`;
   });
 
   return (
     `Here are the top matching products from our live **ElectroStore** catalog${maxPrice ? ` under $${maxPrice}` : ''}:\n\n` +
-    `${lines.join('\n')}\n\n` +
-    `Visit **/products** or click any product card to view full specs and add it to your cart.`
+    `${lines.join('\n')}`
   );
 }

@@ -4,8 +4,12 @@ import { StorefrontShell } from '@/components/layout/storefront-shell';
 import { ProductCard, type ProductCardProps } from '@/components/storefront/product-card';
 import { ProductFilters } from '@/components/storefront/product-filters';
 import { ProductGridSkeleton } from '@/components/storefront/product-grid-skeleton';
+import mongoose from 'mongoose';
 import { connectToDatabase } from '@/lib/db';
 import { Product } from '@/server/models/Product';
+import { Category } from '@/server/models/Category';
+import { Brand } from '@/server/models/Brand';
+import { mapDbProductToDisplay } from '@/lib/product-mapper';
 import { ArrowUpDown, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -63,7 +67,29 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
     const query: Record<string, any> = { isActive: true };
 
     if (categoryFilter) {
-      query.category = categoryFilter;
+      if (mongoose.Types.ObjectId.isValid(categoryFilter)) {
+        query.category = categoryFilter;
+      } else {
+        const catDoc = await Category.findOne({ slug: categoryFilter.toLowerCase() }).select('_id').lean();
+        if (catDoc) {
+          query.category = catDoc._id;
+        } else {
+          query.category = null;
+        }
+      }
+    }
+    if (brands.length > 0) {
+      const brandDocs = await Brand.find({
+        $or: [
+          { slug: { $in: brands.map((b) => b.toLowerCase()) } },
+          { name: { $in: brands.map((b) => new RegExp(`^${b}$`, 'i')) } },
+        ],
+      })
+        .select('_id')
+        .lean();
+      if (brandDocs.length > 0) {
+        query.brand = { $in: brandDocs.map((b: any) => b._id) };
+      }
     }
     if (minPrice !== null || maxPrice !== null) {
       query.price = {};
@@ -85,32 +111,15 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
     else sortOptions.isFeatured = -1;
 
     const dbProducts = await Product.find(query)
+      .populate('category brand')
       .sort(sortOptions)
       .limit(50)
       .lean();
 
     if (dbProducts && dbProducts.length > 0) {
-      products = dbProducts.map((p: any) => ({
-        id: String(p._id),
-        name: p.name,
-        slug: p.slug,
-        brand: p.brand ? String(p.brand) : 'ElectroStore',
-        category: p.category ? String(p.category) : 'tech',
-        price: p.price,
-        originalPrice: p.compareAtPrice,
-        rating: p.ratings?.avg || 4.8,
-        reviewCount: p.ratings?.count || 12,
-        images: Array.isArray(p.images)
-          ? p.images.map((img: any) => (typeof img === 'string' ? img : img.url))
-          : [],
-        stock: p.stock,
-        isFeatured: p.isFeatured,
-        specs: p.specifications
-          ? p.specifications instanceof Map
-            ? Object.fromEntries(p.specifications)
-            : p.specifications
-          : undefined,
-      }));
+      products = dbProducts.map(mapDbProductToDisplay);
+    } else if (categoryFilter || brands.length > 0 || minPrice !== null || maxPrice !== null || inStockOnly || minRating !== null) {
+      products = [];
     } else {
       // Filter fallback static products by active search parameters
       products = STATIC_CATALOG_PRODUCTS.filter((p) => {

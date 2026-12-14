@@ -8,6 +8,9 @@ import { FeaturedCategories } from '@/components/storefront/featured-categories'
 import { ProductCard } from '@/components/storefront/product-card';
 import { connectToDatabase } from '@/lib/db';
 import { Product } from '@/server/models/Product';
+import '@/server/models/Brand';
+import '@/server/models/Category';
+import { mapDbProductToDisplay } from '@/lib/product-mapper';
 import { Truck, ShieldCheck, Cpu, RefreshCw, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ALL_PRODUCTS } from '@/data/products';
@@ -57,31 +60,12 @@ export default async function HomePage() {
   try {
     await connectToDatabase();
     const dbProducts = await Product.find({ isFeatured: true, isActive: true })
+      .populate('category brand')
       .limit(8)
       .lean();
 
     if (dbProducts && dbProducts.length > 0) {
-      products = dbProducts.map((p: any) => ({
-        id: String(p._id),
-        name: p.name,
-        slug: p.slug,
-        brand: p.brand ? String(p.brand) : 'ElectroStore',
-        category: p.category ? String(p.category) : 'tech',
-        price: p.price,
-        originalPrice: p.compareAtPrice,
-        rating: p.ratings?.avg || 4.8,
-        reviewCount: p.ratings?.count || 10,
-        images: Array.isArray(p.images)
-          ? p.images.map((img: any) => (typeof img === 'string' ? img : img.url))
-          : [],
-        stock: p.stock,
-        isFeatured: p.isFeatured,
-        specs: p.specifications
-          ? p.specifications instanceof Map
-            ? Object.fromEntries(p.specifications)
-            : p.specifications
-          : undefined,
-      }));
+      products = dbProducts.map(mapDbProductToDisplay);
     }
   } catch {
     // Graceful fallback to static flagship showcases
@@ -174,7 +158,7 @@ export default async function HomePage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative z-10">
           <div className="lg:col-span-7 space-y-4">
             <span className="inline-block rounded-full bg-primary/20 px-3 py-1 text-xs font-bold text-primary">
-              Powered by GPT-5.4 & MongoDB $rankFusion
+              Powered by ElectroBot AI &amp; MongoDB $rankFusion
             </span>
             <h3 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-foreground">
               Tired of checking component compatibility spreadsheets?

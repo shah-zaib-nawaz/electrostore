@@ -77,8 +77,8 @@ export async function POST(req: Request) {
     lastUserMessage.trim()
   );
 
-  // Try configured cloud AI providers (OpenAI -> Groq -> Gemini -> OpenRouter) with RAG context
-  const providerReply = await generateProviderReply(messages, isSimpleGreeting);
+  // Try configured cloud AI providers (OpenAI -> Vercel AI Gateway -> Groq -> Gemini -> OpenRouter) with RAG context
+  const providerReply = await generateProviderReply(messages, isSimpleGreeting, session?.user?.id);
 
   if (providerReply) {
     await persistAssistantMessage(
@@ -92,7 +92,7 @@ export async function POST(req: Request) {
   }
 
   // Zero-key / offline fallback powered by live MongoDB product catalog
-  const fallbackText = await generateCatalogFallbackReply(lastUserMessage);
+  const fallbackText = await generateCatalogFallbackReply(lastUserMessage, session?.user?.id);
   await persistAssistantMessage(conversationId, session?.user?.id, context, messages, fallbackText);
   return createPlainTextStreamResponse(fallbackText);
 }

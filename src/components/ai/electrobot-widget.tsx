@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
+import Link from 'next/link';
 import {
   Sparkles,
   X,
@@ -40,10 +41,23 @@ const SUGGESTED_PROMPTS = [
 ];
 
 function renderInlineMarkdown(text: string): React.ReactNode[] {
-  const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
+  const tokenRegex = /(\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
   const parts = text.split(tokenRegex);
 
   return parts.map((part, i) => {
+    const linkMatch = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+    if (linkMatch) {
+      const [, label, href] = linkMatch;
+      return (
+        <Link
+          key={i}
+          href={href}
+          className="font-semibold text-primary underline underline-offset-2 hover:text-primary/80"
+        >
+          {label}
+        </Link>
+      );
+    }
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
         <strong key={i} className="font-bold text-foreground">
@@ -273,7 +287,7 @@ export function ElectroBotWidget({ open, onOpenChange, initialPrompt }: ElectroB
             <div className="flex items-center gap-1.5">
               <h3 className="font-bold text-sm text-foreground">ElectroBot AI</h3>
               <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-primary/40 text-primary font-bold">
-                GPT-5.4
+                AI Concierge
               </Badge>
             </div>
             <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">

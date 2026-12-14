@@ -10,6 +10,9 @@ import { ProductReviews } from '@/components/storefront/product-reviews';
 import { ProductCard } from '@/components/storefront/product-card';
 import { connectToDatabase } from '@/lib/db';
 import { Product } from '@/server/models/Product';
+import '@/server/models/Brand';
+import '@/server/models/Category';
+import { mapDbProductToDisplay } from '@/lib/product-mapper';
 import { Star, ShieldAlert, ChevronRight } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -54,30 +57,9 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
 
   try {
     await connectToDatabase();
-    const dbProduct = (await Product.findOne({ slug }).lean()) as any;
+    const dbProduct = (await Product.findOne({ slug }).populate('category brand').lean()) as any;
     if (dbProduct) {
-      product = {
-        id: String(dbProduct._id),
-        name: dbProduct.name,
-        slug: dbProduct.slug,
-        brand: dbProduct.brand ? String(dbProduct.brand) : 'ElectroStore',
-        category: dbProduct.category ? String(dbProduct.category) : 'tech',
-        price: dbProduct.price,
-        originalPrice: dbProduct.compareAtPrice,
-        rating: dbProduct.ratings?.avg || 4.8,
-        reviewCount: dbProduct.ratings?.count || 15,
-        images: Array.isArray(dbProduct.images)
-          ? dbProduct.images.map((img: any) => (typeof img === 'string' ? img : img.url))
-          : [],
-        stock: dbProduct.stock,
-        isFeatured: dbProduct.isFeatured,
-        description: dbProduct.description,
-        specs: dbProduct.specifications
-          ? dbProduct.specifications instanceof Map
-            ? Object.fromEntries(dbProduct.specifications)
-            : dbProduct.specifications
-          : {},
-      };
+      product = mapDbProductToDisplay(dbProduct);
     }
   } catch {
     // If DB unavailable, product defaults to CATALOG_ITEMS[slug]
@@ -131,7 +113,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
           <ChevronRight className="h-3.5 w-3.5" />
           <Link href="/products" className="hover:text-foreground">Catalog</Link>
           <ChevronRight className="h-3.5 w-3.5" />
-          <Link href={`/category/${product.category}`} className="hover:text-foreground capitalize">
+          <Link href={`/category/${product.categorySlug || product.category}`} className="hover:text-foreground capitalize">
             {product.category}
           </Link>
           <ChevronRight className="h-3.5 w-3.5" />

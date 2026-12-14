@@ -15,7 +15,7 @@ export function Footer() {
               </div>
               <div>
                 <h4 className="text-sm font-semibold">AI Match & Compatibility</h4>
-                <p className="text-xs text-muted-foreground">Powered by GPT-5.4 & Hybrid Vector Search</p>
+                <p className="text-xs text-muted-foreground">Powered by ElectroBot AI &amp; Hybrid Vector Search</p>
               </div>
             </div>
             <div className="flex items-center gap-3">
