@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   ShoppingBag,
   Heart,
@@ -13,9 +13,13 @@ import {
   Cpu,
   ChevronRight,
   Sparkles,
+  LogOut,
+  Package,
+  ShieldCheck,
 } from 'lucide-react';
 import { useCartStore } from '@/store/use-cart-store';
 import { useWishlistStore } from '@/store/use-wishlist-store';
+import { signOut, useSession } from '@/lib/auth-client';
 import { ThemeToggle } from './theme-toggle';
 
 interface HeaderProps {
@@ -35,8 +39,12 @@ const NAV_LINKS = [
 
 export function Header({ onOpenSearch, onOpenAiChat }: HeaderProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+  const { data: session } = useSession();
   const totalCartItems = useCartStore((s) => s.getTotalItems());
   const toggleCart = useCartStore((s) => s.toggleCart);
   const wishlistItems = useWishlistStore((s) => s.items.length);
@@ -44,6 +52,23 @@ export function Header({ onOpenSearch, onOpenAiChat }: HeaderProps) {
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const handleHeaderSignOut = async () => {
+    setUserMenuOpen(false);
+    await signOut();
+    router.push('/sign-in');
+    router.refresh();
+  };
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-border/60 bg-background/95 backdrop-blur-md supports-[backdrop-filter]:bg-background/85 transition-colors">
@@ -141,14 +166,76 @@ export function Header({ onOpenSearch, onOpenAiChat }: HeaderProps) {
             )}
           </button>
 
-          {/* User Account */}
-          <Link
-            href="/account"
-            className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors shrink-0"
-            aria-label="My Account"
-          >
-            <User className="h-4 w-4" />
-          </Link>
+          {/* User Account Menu */}
+          {mounted && session?.user ? (
+            <div className="relative" ref={userMenuRef}>
+              <button
+                type="button"
+                onClick={() => setUserMenuOpen((v) => !v)}
+                className="flex h-9 items-center gap-1.5 rounded-lg px-2 hover:bg-muted/80 text-foreground transition-colors shrink-0 border border-border/60"
+                aria-label="Account menu"
+              >
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/15 text-[10px] font-bold text-primary">
+                  {(session.user.name || session.user.email || 'U').slice(0, 2).toUpperCase()}
+                </span>
+                <span className="hidden xl:inline text-xs font-semibold max-w-[90px] truncate">
+                  {session.user.name?.split(' ')[0] || 'Account'}
+                </span>
+              </button>
+
+              {userMenuOpen && (
+                <div className="absolute right-0 mt-2 w-52 rounded-xl border border-border bg-card p-1.5 shadow-xl z-50">
+                  <div className="px-2.5 py-2 border-b border-border/60 mb-1">
+                    <p className="text-xs font-bold text-foreground truncate">{session.user.name}</p>
+                    <p className="text-[11px] text-muted-foreground truncate">{session.user.email}</p>
+                  </div>
+                  <Link
+                    href="/account"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-muted transition-colors"
+                  >
+                    <User className="h-3.5 w-3.5" />
+                    <span>My Account</span>
+                  </Link>
+                  <Link
+                    href="/account/orders"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-muted transition-colors"
+                  >
+                    <Package className="h-3.5 w-3.5" />
+                    <span>My Orders</span>
+                  </Link>
+                  {((session.user as any).role === 'admin' || (session.user as any).role === 'superadmin') && (
+                    <Link
+                      href="/admin"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      <span>Admin Panel</span>
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleHeaderSignOut}
+                    className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-destructive hover:bg-destructive/10 transition-colors mt-1 border-t border-border/60 pt-2"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <Link
+              href="/sign-in"
+              className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors shrink-0"
+              aria-label="Sign In"
+              title="Sign In"
+            >
+              <User className="h-4 w-4" />
+            </Link>
+          )}
 
           {/* Subtle Divider before Theme Toggle */}
           <div className="h-5 w-px bg-border/60 mx-0.5 shrink-0" />

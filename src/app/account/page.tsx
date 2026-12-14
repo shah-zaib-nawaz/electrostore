@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { StorefrontShell } from '@/components/layout/storefront-shell';
 import { GdprControls } from '@/components/account/gdpr-controls';
+import { SignOutButton } from '@/components/account/sign-out-button';
 import { getSession } from '@/server/auth-guard';
 import { connectToDatabase } from '@/lib/db';
 import { Order } from '@/server/models/Order';
@@ -66,13 +67,19 @@ export default async function AccountPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {(user.role === 'admin' || user.role === 'superadmin') && (
+              <Button variant="secondary" asChild size="sm">
+                <Link href="/admin">Admin Panel</Link>
+              </Button>
+            )}
             <Button variant="outline" asChild size="sm">
               <Link href="/account/orders" className="gap-2">
                 <Package className="h-4 w-4" />
                 <span>View All Orders</span>
               </Link>
             </Button>
+            <SignOutButton />
           </div>
         </div>
 
