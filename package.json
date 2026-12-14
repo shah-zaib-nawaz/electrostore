@@ -12,7 +12,7 @@
     "provision:indexes": "npx tsx --env-file=.env.local scripts/run-provision-indexes.ts",
     "create-admin": "npx tsx --env-file=.env.local scripts/create-admin.ts",
     "stripe:listen": "npx tsx --env-file=.env.local scripts/stripe-listen.ts",
-    "lint": "next lint"
+    "lint": "tsc --noEmit"
   },
   "dependencies": {
     "@ai-sdk/gateway": "^4.0.0",

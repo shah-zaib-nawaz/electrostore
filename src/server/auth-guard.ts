@@ -1,4 +1,5 @@
 import { headers } from 'next/headers';
+import { unstable_rethrow } from 'next/navigation';
 import { auth } from '@/lib/auth';
 
 export type UserRole = 'customer' | 'admin' | 'superadmin';
@@ -34,6 +35,7 @@ export async function getSession(): Promise<AuthSession | null> {
 
     return session as unknown as AuthSession;
   } catch (error) {
+    unstable_rethrow(error);
     console.error('Failed to get auth session:', error);
     return null;
   }

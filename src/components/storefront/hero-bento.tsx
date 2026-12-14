@@ -102,6 +102,7 @@ export function HeroBento() {
                 src="/images/products/rtx-5090-fe-1.webp"
                 alt="NVIDIA GeForce RTX 5090 Founders Edition"
                 fill
+                sizes="(max-width: 1024px) 100vw, 40vw"
                 className="object-contain drop-shadow-2xl group-hover:scale-105 transition-transform duration-500"
                 priority
               />

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -36,9 +36,14 @@ const NAV_LINKS = [
 export function Header({ onOpenSearch, onOpenAiChat }: HeaderProps) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const totalCartItems = useCartStore((s) => s.getTotalItems());
   const toggleCart = useCartStore((s) => s.toggleCart);
   const wishlistItems = useWishlistStore((s) => s.items.length);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-border/60 bg-background/95 backdrop-blur-md supports-[backdrop-filter]:bg-background/85 transition-colors">
@@ -114,7 +119,7 @@ export function Header({ onOpenSearch, onOpenAiChat }: HeaderProps) {
             aria-label="Wishlist"
           >
             <Heart className="h-4 w-4" />
-            {wishlistItems > 0 && (
+            {mounted && wishlistItems > 0 && (
               <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[10px] font-black text-white shadow-xs animate-scale-in">
                 {wishlistItems}
               </span>
@@ -129,7 +134,7 @@ export function Header({ onOpenSearch, onOpenAiChat }: HeaderProps) {
             aria-label="Shopping Cart"
           >
             <ShoppingBag className="h-4 w-4" />
-            {totalCartItems > 0 && (
+            {mounted && totalCartItems > 0 && (
               <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[10px] font-black text-primary-foreground shadow-xs animate-scale-in">
                 {totalCartItems}
               </span>

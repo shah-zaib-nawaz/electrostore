@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DollarSign, ShoppingBag, Users, Package, TrendingUp } from 'lucide-react';
@@ -18,32 +18,51 @@ import {
   Pie,
   Cell,
 } from 'recharts';
+import { getAdminDashboardStatsAction } from '@/actions/admin-operations';
 
-const mockTimeSeries = [
-  { date: 'Mon', revenue: 4200, orders: 12 },
-  { date: 'Tue', revenue: 6800, orders: 18 },
-  { date: 'Wed', revenue: 9100, orders: 24 },
-  { date: 'Thu', revenue: 7400, orders: 19 },
-  { date: 'Fri', revenue: 12500, orders: 32 },
-  { date: 'Sat', revenue: 15800, orders: 41 },
-  { date: 'Sun', revenue: 11200, orders: 28 },
-];
-
-const mockCategoryData = [
-  { name: 'Graphics Cards', count: 48, fill: '#2563eb' },
-  { name: 'Laptops', count: 32, fill: '#3b82f6' },
-  { name: 'Monitors', count: 26, fill: '#60a5fa' },
-  { name: 'Peripherals', count: 64, fill: '#93c5fd' },
-];
-
-const mockOrderStatusData = [
-  { name: 'Delivered', value: 65, color: '#10b981' },
-  { name: 'Processing', value: 25, color: '#3b82f6' },
-  { name: 'Pending', value: 8, color: '#f59e0b' },
-  { name: 'Cancelled', value: 2, color: '#ef4444' },
-];
+type DashboardStats = Awaited<ReturnType<typeof getAdminDashboardStatsAction>>;
 
 function AnalyticsDashboard() {
+  const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    getAdminDashboardStatsAction()
+      .then((data) => {
+        if (active) setStats(data);
+      })
+      .catch((err) => {
+        if (active) setError(err?.message || 'Failed to load dashboard metrics');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (error) {
+    return (
+      <Card>
+        <CardContent className="py-8 text-center text-sm text-destructive">
+          {error}
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!stats) {
+    return (
+      <div className="space-y-6">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} className="h-28 rounded-xl" />
+          ))}
+        </div>
+        <Skeleton className="h-80 rounded-xl" />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Top Metric Cards */}
@@ -54,9 +73,11 @@ function AnalyticsDashboard() {
             <DollarSign className="h-4 w-4 text-emerald-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">$67,000.00</div>
+            <div className="text-2xl font-bold">
+              ${stats.totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </div>
             <p className="text-xs text-emerald-500 flex items-center gap-1 mt-1">
-              <TrendingUp className="h-3 w-3" /> +18.4% from last week
+              <TrendingUp className="h-3 w-3" /> Live MongoDB order total
             </p>
           </CardContent>
         </Card>
@@ -67,8 +88,8 @@ function AnalyticsDashboard() {
             <ShoppingBag className="h-4 w-4 text-blue-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">174</div>
-            <p className="text-xs text-muted-foreground mt-1">98.2% fulfillment rate</p>
+            <div className="text-2xl font-bold">{stats.totalOrders.toLocaleString()}</div>
+            <p className="text-xs text-muted-foreground mt-1">{stats.fulfillmentRate}% non-cancelled rate</p>
           </CardContent>
         </Card>
 
@@ -78,8 +99,8 @@ function AnalyticsDashboard() {
             <Users className="h-4 w-4 text-indigo-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">1,240</div>
-            <p className="text-xs text-muted-foreground mt-1">+12% new registrations</p>
+            <div className="text-2xl font-bold">{stats.activeCustomers.toLocaleString()}</div>
+            <p className="text-xs text-muted-foreground mt-1">Registered Better Auth accounts</p>
           </CardContent>
         </Card>
 
@@ -89,8 +110,8 @@ function AnalyticsDashboard() {
             <Package className="h-4 w-4 text-purple-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">170</div>
-            <p className="text-xs text-emerald-500 mt-1">100% vector indexed</p>
+            <div className="text-2xl font-bold">{stats.catalogSkus.toLocaleString()}</div>
+            <p className="text-xs text-emerald-500 mt-1">{stats.vectorCoverage}% vector indexed</p>
           </CardContent>
         </Card>
       </div>
@@ -106,7 +127,7 @@ function AnalyticsDashboard() {
           <CardContent>
             <div className="h-72 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={mockTimeSeries} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                <AreaChart data={stats.timeSeries} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="revenueGradient" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#2563eb" stopOpacity={0.3} />
@@ -142,7 +163,7 @@ function AnalyticsDashboard() {
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
-                    data={mockOrderStatusData}
+                    data={stats.orderStatusData}
                     cx="50%"
                     cy="50%"
                     innerRadius={55}
@@ -150,7 +171,7 @@ function AnalyticsDashboard() {
                     paddingAngle={4}
                     dataKey="value"
                   >
-                    {mockOrderStatusData.map((entry, index) => (
+                    {stats.orderStatusData.map((entry, index) => (
                       <Cell key={`cell-${index}`} fill={entry.color} />
                     ))}
                   </Pie>
@@ -159,7 +180,7 @@ function AnalyticsDashboard() {
               </ResponsiveContainer>
             </div>
             <div className="grid grid-cols-2 gap-2 mt-4 text-xs">
-              {mockOrderStatusData.map((status) => (
+              {stats.orderStatusData.map((status) => (
                 <div key={status.name} className="flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: status.color }} />
                   <span className="text-muted-foreground">{status.name}:</span>
@@ -180,7 +201,7 @@ function AnalyticsDashboard() {
         <CardContent>
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={mockCategoryData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+              <BarChart data={stats.categoryData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
                 <XAxis dataKey="name" fontSize={12} stroke="#888888" />
                 <YAxis fontSize={12} stroke="#888888" />

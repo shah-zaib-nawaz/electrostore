@@ -11,6 +11,8 @@ import { User } from '@/server/models/User';
 import { Coupon } from '@/server/models/Coupon';
 import { Review } from '@/server/models/Review';
 import { Product } from '@/server/models/Product';
+import { Category } from '@/server/models/Category';
+import { SearchLog } from '@/server/models/SearchLog';
 import { couponValidationSchemaCompiled } from '@/types/domain';
 
 const stripe = new Stripe(env.STRIPE_SECRET_KEY, {
@@ -201,4 +203,187 @@ export async function moderateReviewAction(reviewId: string, newStatus: 'approve
 
   revalidateTag('products', 'default');
   return { success: true, avgRating: avg, reviewCount: count };
+}
+
+// 5. Real-Time Dashboard & Search Telemetry Aggregations
+export async function getAdminDashboardStatsAction() {
+  await requireAdmin();
+  await connectToDatabase();
+
+  const sevenDaysAgo = new Date();
+  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
+  sevenDaysAgo.setHours(0, 0, 0, 0);
+
+  const [
+    orderSummaryAgg,
+    statusBreakdownAgg,
+    dailyAgg,
+    totalCustomers,
+    totalSkus,
+    vectorIndexedSkus,
+    categoryAgg,
+  ] = await Promise.all([
+    Order.aggregate([
+      {
+        $group: {
+          _id: null,
+          totalOrders: { $sum: 1 },
+          totalRevenue: {
+            $sum: {
+              $cond: [{ $ne: ['$status', 'cancelled'] }, '$total', 0],
+            },
+          },
+          nonCancelledOrders: {
+            $sum: {
+              $cond: [{ $ne: ['$status', 'cancelled'] }, 1, 0],
+            },
+          },
+        },
+      },
+    ]),
+    Order.aggregate([
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]),
+    Order.aggregate([
+      { $match: { createdAt: { $gte: sevenDaysAgo }, status: { $ne: 'cancelled' } } },
+      {
+        $group: {
+          _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+          revenue: { $sum: '$total' },
+          orders: { $sum: 1 },
+        },
+      },
+    ]),
+    User.countDocuments(),
+    Product.countDocuments({ isActive: true }),
+    Product.countDocuments({ isActive: true, 'embedding.0': { $exists: true } }),
+    Product.aggregate([
+      { $match: { isActive: true } },
+      { $group: { _id: '$category', count: { $sum: 1 } } },
+      {
+        $lookup: {
+          from: Category.collection.name,
+          localField: '_id',
+          foreignField: '_id',
+          as: 'catDoc',
+        },
+      },
+      { $unwind: { path: '$catDoc', preserveNullAndEmptyArrays: true } },
+      { $sort: { count: -1 } },
+      { $limit: 6 },
+    ]),
+  ]);
+
+  const summary = orderSummaryAgg[0] || { totalOrders: 0, totalRevenue: 0, nonCancelledOrders: 0 };
+  const fulfillmentRate =
+    summary.totalOrders > 0
+      ? Math.round((summary.nonCancelledOrders / summary.totalOrders) * 1000) / 10
+      : 100;
+
+  // Build 7-day contiguous time series
+  const dailyMap = new Map<string, { revenue: number; orders: number }>(
+    dailyAgg.map((d: any) => [d._id, { revenue: Math.round(d.revenue * 100) / 100, orders: d.orders }])
+  );
+  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const timeSeries = Array.from({ length: 7 }, (_, i) => {
+    const dt = new Date(sevenDaysAgo);
+    dt.setDate(sevenDaysAgo.getDate() + i);
+    const key = dt.toISOString().slice(0, 10);
+    const entry = dailyMap.get(key) || { revenue: 0, orders: 0 };
+    return {
+      date: dayNames[dt.getDay()],
+      revenue: entry.revenue,
+      orders: entry.orders,
+    };
+  });
+
+  const statusColors: Record<string, string> = {
+    delivered: '#10b981',
+    shipped: '#06b6d4',
+    processing: '#3b82f6',
+    pending: '#f59e0b',
+    cancelled: '#ef4444',
+  };
+
+  const orderStatusData =
+    summary.totalOrders > 0
+      ? statusBreakdownAgg.map((s: any) => ({
+          name: String(s._id || 'pending').replace(/^./, (c) => c.toUpperCase()),
+          value: Math.round((s.count / summary.totalOrders) * 100),
+          count: s.count,
+          color: statusColors[s._id] || '#64748b',
+        }))
+      : [
+          { name: 'Delivered', value: 0, count: 0, color: '#10b981' },
+          { name: 'Processing', value: 0, count: 0, color: '#3b82f6' },
+          { name: 'Pending', value: 0, count: 0, color: '#f59e0b' },
+          { name: 'Cancelled', value: 0, count: 0, color: '#ef4444' },
+        ];
+
+  const categoryPalette = ['#2563eb', '#3b82f6', '#60a5fa', '#93c5fd', '#1d4ed8', '#bfdbfe'];
+  const categoryData = categoryAgg.map((c: any, idx: number) => ({
+    name: c.catDoc?.name || 'Uncategorized',
+    count: c.count,
+    fill: categoryPalette[idx % categoryPalette.length],
+  }));
+
+  const vectorCoverage = totalSkus > 0 ? Math.round((vectorIndexedSkus / totalSkus) * 100) : 0;
+
+  return {
+    totalRevenue: Math.round(summary.totalRevenue * 100) / 100,
+    totalOrders: summary.totalOrders,
+    fulfillmentRate,
+    activeCustomers: totalCustomers,
+    catalogSkus: totalSkus,
+    vectorCoverage,
+    timeSeries,
+    orderStatusData,
+    categoryData,
+  };
+}
+
+export async function getSearchAnalyticsAction() {
+  await requireAdmin();
+  await connectToDatabase();
+
+  const [aggStats, recentLogs] = await Promise.all([
+    SearchLog.aggregate([
+      {
+        $group: {
+          _id: null,
+          totalSearches: { $sum: 1 },
+          avgLatencyMs: { $avg: '$latencyMs' },
+          semanticCount: { $sum: { $cond: ['$hasSemanticIntent', 1, 0] } },
+          sub250Count: { $sum: { $cond: [{ $lt: ['$latencyMs', 250] }, 1, 0] } },
+          matchedCount: { $sum: { $cond: [{ $gt: ['$resultsCount', 0] }, 1, 0] } },
+        },
+      },
+    ]),
+    SearchLog.find().sort({ createdAt: -1 }).limit(20).lean(),
+  ]);
+
+  const stats = aggStats[0] || {
+    totalSearches: 0,
+    avgLatencyMs: 0,
+    semanticCount: 0,
+    sub250Count: 0,
+    matchedCount: 0,
+  };
+
+  const total = stats.totalSearches || 0;
+  return {
+    totalSearches: total,
+    avgLatencyMs: total > 0 ? Math.round(stats.avgLatencyMs * 10) / 10 : 0,
+    sub250Pct: total > 0 ? Math.round((stats.sub250Count / total) * 1000) / 10 : 100,
+    semanticIntentPct: total > 0 ? Math.round((stats.semanticCount / total) * 1000) / 10 : 0,
+    matchRatePct: total > 0 ? Math.round((stats.matchedCount / total) * 1000) / 10 : 100,
+    logs: recentLogs.map((l: any) => ({
+      id: String(l._id),
+      query: l.query,
+      latencyMs: l.latencyMs,
+      count: l.resultsCount,
+      hasSemanticIntent: Boolean(l.hasSemanticIntent),
+      createdAt: l.createdAt ? new Date(l.createdAt).toISOString() : '',
+    })),
+  };
 }

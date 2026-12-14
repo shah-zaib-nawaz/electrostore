@@ -20,6 +20,18 @@ if (!globalThis.mongooseCache) {
   globalThis.mongooseCache = cached;
 }
 
+async function connectWithFallback(opts: mongoose.ConnectOptions): Promise<typeof mongoose> {
+  try {
+    return await mongoose.connect(env.MONGODB_URI, opts);
+  } catch (primaryErr) {
+    if (env.MONGODB_URI_BACKUP && env.MONGODB_URI_BACKUP !== env.MONGODB_URI) {
+      console.warn('[DB] Primary MONGODB_URI failed, trying MONGODB_URI_BACKUP...');
+      return await mongoose.connect(env.MONGODB_URI_BACKUP, opts);
+    }
+    throw primaryErr;
+  }
+}
+
 export async function connectToDatabase(): Promise<typeof mongoose> {
   if (cached.conn) {
     return cached.conn;
@@ -30,13 +42,11 @@ export async function connectToDatabase(): Promise<typeof mongoose> {
       bufferCommands: false,
       maxPoolSize: 20,
       minPoolSize: 5,
-      serverSelectionTimeoutMS: 5000,
+      serverSelectionTimeoutMS: 10000,
       socketTimeoutMS: 45000,
     };
 
-    cached.promise = mongoose.connect(env.MONGODB_URI, opts).then((m) => {
-      return m;
-    });
+    cached.promise = connectWithFallback(opts);
   }
 
   try {
