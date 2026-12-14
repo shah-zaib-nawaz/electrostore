@@ -17,7 +17,7 @@ export default function SecurityPage() {
         </div>
         <div className="rounded-2xl border border-border/60 bg-card p-6 space-y-4 text-sm text-muted-foreground leading-relaxed">
           <h2 className="text-base font-bold text-foreground">1. Passwordless WebAuthn Passkeys &amp; 2FA</h2>
-          <p>ElectroStore AI supports FIDO2/WebAuthn passkeys and TOTP Two-Factor Authentication via Better Auth, protecting accounts against credential stuffing and phishing.</p>
+          <p>ElectroStore AI supports FIDO2/WebAuthn passkeys and TOTP Two-Factor Authentication, protecting accounts against credential stuffing and phishing.</p>
           <h2 className="text-base font-bold text-foreground">2. Brute-Force &amp; API Protection</h2>
           <p>Authentication endpoints enforce automatic 15-minute account lockouts after 5 consecutive failed login attempts, and AI chat endpoints are rate-limited.</p>
           <h2 className="text-base font-bold text-foreground">3. Manage Security</h2>

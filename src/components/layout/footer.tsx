@@ -60,7 +60,7 @@ export function Footer() {
               <span className="font-black text-foreground">ElectroStore AI</span>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Late-2026 Next-Generation Electronics Store featuring real-time AI sales engineering, Mongoose 9.11, and Atlas $rankFusion search.
+              Next-generation electronics store featuring real-time AI hardware advice, smart semantic search, and express checkout.
             </p>
           </div>
           <div>
@@ -92,7 +92,7 @@ export function Footer() {
         </div>
 
         <div className="mt-8 border-t border-border pt-6 text-center text-xs text-muted-foreground">
-          © 2026 ElectroStore AI Inc. All rights reserved. Built with Next.js 16.5 &amp; React 19.
+          © 2026 ElectroStore AI Inc. All rights reserved.
         </div>
       </div>
     </footer>

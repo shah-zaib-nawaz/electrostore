@@ -25,7 +25,7 @@ export default function AuthLayout({
       </div>
 
       <div className="mt-8 text-center text-xs text-muted-foreground">
-        Protected by Next.js 16 Network Proxy & Better Auth 1.7 Passkeys
+        Protected by Enterprise Encryption, 2FA &amp; Passkeys
       </div>
     </div>
   );

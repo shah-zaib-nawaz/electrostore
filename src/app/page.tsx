@@ -158,7 +158,7 @@ export default async function HomePage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative z-10">
           <div className="lg:col-span-7 space-y-4">
             <span className="inline-block rounded-full bg-primary/20 px-3 py-1 text-xs font-bold text-primary">
-              Powered by ElectroBot AI &amp; MongoDB $rankFusion
+              Powered by ElectroBot AI &amp; Smart Hybrid Search
             </span>
             <h3 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-foreground">
               Tired of checking component compatibility spreadsheets?
