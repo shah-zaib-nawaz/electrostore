@@ -39,6 +39,75 @@ const SUGGESTED_PROMPTS = [
   'Recommend the best 4K 240Hz OLED monitor',
 ];
 
+function renderInlineMarkdown(text: string): React.ReactNode[] {
+  const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
+  const parts = text.split(tokenRegex);
+
+  return parts.map((part, i) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={i} className="font-bold text-foreground">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return (
+        <code
+          key={i}
+          className="rounded bg-background/80 border border-border/60 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <em key={i} className="italic">
+          {part.slice(1, -1)}
+        </em>
+      );
+    }
+    return <React.Fragment key={i}>{part}</React.Fragment>;
+  });
+}
+
+function FormattedChatMessage({ content }: { content: string }) {
+  const lines = content.split('\n');
+
+  return (
+    <div className="space-y-1.5 leading-relaxed">
+      {lines.map((line, idx) => {
+        const trimmed = line.trim();
+        if (!trimmed) {
+          return <div key={idx} className="h-1" />;
+        }
+
+        const headingMatch = trimmed.match(/^#{1,3}\s+(.+)$/);
+        if (headingMatch) {
+          return (
+            <div key={idx} className="font-bold text-foreground pt-1">
+              {renderInlineMarkdown(headingMatch[1])}
+            </div>
+          );
+        }
+
+        const bulletMatch = trimmed.match(/^(?:[-*•])\s+(.+)$/);
+        if (bulletMatch) {
+          return (
+            <div key={idx} className="flex items-start gap-2 pl-0.5">
+              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+              <span className="flex-1">{renderInlineMarkdown(bulletMatch[1])}</span>
+            </div>
+          );
+        }
+
+        return <p key={idx}>{renderInlineMarkdown(trimmed)}</p>;
+      })}
+    </div>
+  );
+}
+
 interface ElectroBotWidgetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -251,7 +320,11 @@ export function ElectroBotWidget({ open, onOpenChange, initialPrompt }: ElectroB
                   : 'bg-secondary text-secondary-foreground border border-border/80 rounded-bl-xs'
               }`}
             >
-              <div className="whitespace-pre-wrap">{msg.content}</div>
+              {msg.role === 'assistant' ? (
+                <FormattedChatMessage content={msg.content} />
+              ) : (
+                <div className="whitespace-pre-wrap">{msg.content}</div>
+              )}
 
               {/* Generative Interactive Card if hardware mention */}
               {msg.content.includes('RTX 5090') && msg.role === 'assistant' && (
@@ -316,14 +389,18 @@ export function ElectroBotWidget({ open, onOpenChange, initialPrompt }: ElectroB
         </div>
       )}
 
-      {/* Solid Input Bar */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          sendMessage(input);
-        }}
-        className="border-t border-border p-3 bg-card flex items-center gap-2 shrink-0"
-      >
+      {/* Solid Input Bar + Permanent AI Notice (SRS 3.8.1) */}
+      <div className="border-t border-border bg-card shrink-0">
+        <div className="px-3 pt-2 text-[10px] text-muted-foreground leading-tight">
+          ElectroBot is an AI assistant. Responses are generated from live ElectroStore catalog data.
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            sendMessage(input);
+          }}
+          className="p-3 pt-2 flex items-center gap-2"
+        >
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -339,7 +416,8 @@ export function ElectroBotWidget({ open, onOpenChange, initialPrompt }: ElectroB
         >
           <Send className="h-4 w-4" />
         </Button>
-      </form>
+        </form>
+      </div>
     </div>
   );
 }

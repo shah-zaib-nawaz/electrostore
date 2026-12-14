@@ -13,6 +13,7 @@ import {
   TicketPercent,
   Star,
   LineChart,
+  Settings,
   ChevronLeft,
   ChevronRight,
   Cpu,
@@ -32,6 +33,7 @@ const navItems = [
   { name: 'Coupons', href: '/admin/coupons', icon: TicketPercent },
   { name: 'Reviews', href: '/admin/reviews', icon: Star },
   { name: 'Analytics', href: '/admin/analytics', icon: LineChart },
+  { name: 'Settings', href: '/admin/settings', icon: Settings },
 ];
 
 export function AdminSidebar() {

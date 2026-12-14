@@ -6,7 +6,7 @@ import { stripe } from '@better-auth/stripe';
 import Stripe from 'stripe';
 import { env } from '@/lib/env';
 import { MongoClient } from 'mongodb';
-import { sendWelcomeEmail } from '@/lib/email';
+import { sendPasswordResetEmail, sendVerificationEmail, sendWelcomeEmail } from '@/lib/email';
 
 // Initialize dedicated MongoDB client for Better Auth
 const mongoClient = new MongoClient(env.MONGODB_URI);
@@ -37,7 +37,35 @@ export const auth = betterAuth({
     enabled: true,
     autoSignIn: true,
     requireEmailVerification: false,
+    async sendResetPassword({ user, url }) {
+      await sendPasswordResetEmail({
+        to: user.email,
+        name: user.name || 'Shopper',
+        url,
+      });
+    },
   },
+  emailVerification: {
+    sendOnSignUp: true,
+    autoSignInAfterVerification: true,
+    async sendVerificationEmail({ user, url }) {
+      await sendVerificationEmail({
+        to: user.email,
+        name: user.name || 'Shopper',
+        url,
+      });
+    },
+  },
+  ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+    ? {
+        socialProviders: {
+          google: {
+            clientId: env.GOOGLE_CLIENT_ID,
+            clientSecret: env.GOOGLE_CLIENT_SECRET,
+          },
+        },
+      }
+    : {}),
   user: {
     additionalFields: {
       role: {

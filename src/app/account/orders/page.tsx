@@ -107,6 +107,9 @@ export default async function AccountOrdersPage() {
                       <span className="font-mono font-extrabold text-base text-foreground">
                         ${order.total?.toFixed(2)}
                       </span>
+                      <Button variant="secondary" size="sm" asChild className="h-8 text-xs">
+                        <Link href={`/account/orders/${String(order._id)}`}>Track Order</Link>
+                      </Button>
                       <Button variant="outline" size="sm" asChild className="h-8 text-xs gap-1.5">
                         <a
                           href={`/api/orders/${String(order._id)}/invoice`}

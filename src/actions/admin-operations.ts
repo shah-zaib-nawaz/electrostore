@@ -14,6 +14,8 @@ import { Product } from '@/server/models/Product';
 import { Category } from '@/server/models/Category';
 import { SearchLog } from '@/server/models/SearchLog';
 import { couponValidationSchemaCompiled } from '@/types/domain';
+import { validateOrderTransition } from '@/lib/order-state';
+import { sendDeliveryConfirmationEmail, sendShippingNotificationEmail } from '@/lib/email';
 
 const stripe = new Stripe(env.STRIPE_SECRET_KEY, {
   apiVersion: '2025-02-24.acacia' as any,
@@ -52,6 +54,11 @@ export async function updateOrderStatusAction(orderId: string, status: string, t
     return { success: false, error: 'Order not found' };
   }
 
+  const transition = validateOrderTransition(order.status, status);
+  if (!transition.valid) {
+    return { success: false, error: transition.reason };
+  }
+
   order.status = status as any;
   if (trackingNumber) order.trackingNumber = trackingNumber;
   if (carrier) order.carrier = carrier;
@@ -59,9 +66,25 @@ export async function updateOrderStatusAction(orderId: string, status: string, t
 
   // Send status email notifications via Next.js after()
   try {
-    after(async () => {
-      console.log(`[Email] Status update for order ${orderId} changed to ${status}. Email dispatched.`);
-    });
+    const orderUser = order.user ? await User.findById(order.user).select('email').lean() as any : null;
+    const recipientEmail = order.guestEmail || orderUser?.email;
+    if (recipientEmail && (status === 'shipped' || status === 'delivered')) {
+      after(async () => {
+        if (status === 'shipped') {
+          await sendShippingNotificationEmail({
+            to: recipientEmail,
+            orderId: String(order._id),
+            trackingNumber: order.trackingNumber,
+            carrier: order.carrier,
+          });
+        } else if (status === 'delivered') {
+          await sendDeliveryConfirmationEmail({
+            to: recipientEmail,
+            orderId: String(order._id),
+          });
+        }
+      });
+    }
   } catch {
     // Outside request
   }

@@ -18,7 +18,26 @@ function SignInContent() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [passkeyLoading, setPasskeyLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const handleGoogleSignIn = async () => {
+    setGoogleLoading(true);
+    setError(null);
+    try {
+      const res = await authClient.signIn.social({
+        provider: 'google',
+        callbackURL: callbackUrl,
+      });
+      if ((res as any)?.error) {
+        setError((res as any).error.message || 'Google sign-in is not configured on this server.');
+      }
+    } catch {
+      setError('Google sign-in failed or is not configured.');
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -91,6 +110,22 @@ function SignInContent() {
             <KeyRound className="h-4 w-4 text-primary" />
           )}
           <span className="font-semibold text-primary">Sign in with Passkey (WebAuthn)</span>
+        </Button>
+
+        {/* Google OAuth Sign-In (SRS 3.2.1) */}
+        <Button
+          type="button"
+          variant="outline"
+          onClick={handleGoogleSignIn}
+          disabled={googleLoading || passkeyLoading || loading}
+          className="w-full flex items-center justify-center gap-2 py-5"
+        >
+          {googleLoading ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <span className="font-bold text-sm">G</span>
+          )}
+          <span className="font-semibold">Continue with Google</span>
         </Button>
 
         <div className="relative flex items-center justify-center">

@@ -2,6 +2,7 @@ import { getSession } from '@/server/auth-guard';
 import { Conversation } from '@/server/models/Conversation';
 import { connectToDatabase } from '@/lib/db';
 import { generateCatalogFallbackReply, generateProviderReply } from '@/server/ai/provider';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 export const maxDuration = 60;
 
@@ -60,6 +61,14 @@ function createPlainTextStreamResponse(text: string): Response {
 export async function POST(req: Request) {
   const { messages, id: conversationId, context } = await req.json();
   const session = await getSession();
+
+  const rateKey = `chat:${session?.user?.id || req.headers.get('x-forwarded-for') || 'anon'}`;
+  const rate = checkRateLimit(rateKey, 20, 60_000);
+  if (!rate.allowed) {
+    return createPlainTextStreamResponse(
+      `Rate limit reached (20 messages/minute). Please wait ${rate.retryAfterSeconds}s before sending another message.`
+    );
+  }
 
   await connectToDatabase();
 

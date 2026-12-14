@@ -2,6 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { StorefrontShell } from '@/components/layout/storefront-shell';
+import { GdprControls } from '@/components/account/gdpr-controls';
 import { getSession } from '@/server/auth-guard';
 import { connectToDatabase } from '@/lib/db';
 import { Order } from '@/server/models/Order';
@@ -172,6 +173,9 @@ export default async function AccountPage() {
                   </div>
 
                   <div className="flex items-center gap-2 self-start sm:self-auto">
+                    <Button variant="secondary" asChild size="sm" className="h-8 text-xs">
+                      <Link href={`/account/orders/${String(ord._id)}`}>Track</Link>
+                    </Button>
                     <Button variant="outline" asChild size="sm" className="h-8 text-xs">
                       <Link href={`/api/orders/${String(ord._id)}/invoice`}>Invoice</Link>
                     </Button>
@@ -180,6 +184,11 @@ export default async function AccountPage() {
               ))}
             </div>
           )}
+        </section>
+
+        {/* Privacy & GDPR Data Controls */}
+        <section>
+          <GdprControls />
         </section>
       </div>
     </StorefrontShell>
